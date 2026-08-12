@@ -257,8 +257,13 @@ Return plist (:exit-status N :stdout STR :stderr STR)."
                  :filter filter
                  :sentinel (lambda (_p _event) (setq done t))))
           (set-process-coding-system proc 'utf-8-unix 'utf-8-unix)
-          (while (not done)
+          ;; Wait on the process, not on sentinel delivery: Emacs does not
+          ;; guarantee the sentinel has run when `accept-process-output'
+          ;; returns, so `done' alone can livelock this loop until C-g.
+          (while (and (not done) (process-live-p proc))
             (accept-process-output proc 0.1))
+          ;; Drain output still buffered in stdout and the stderr pipe.
+          (while (accept-process-output nil 0))
           (list :exit-status (process-exit-status proc)
                 :stdout (with-current-buffer stdout-buf (buffer-string))
                 :stderr (with-current-buffer stderr-buf (buffer-string))))
